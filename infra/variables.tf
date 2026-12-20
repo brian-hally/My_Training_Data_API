@@ -57,7 +57,7 @@ variable "bedrock_model_id" {
 variable "garmin_base_url" {
   description = "Garmin API base URL. Verify against the Garmin developer portal for your program tier."
   type        = string
-  default     = "https://apis.garmin.com/wellness-api/rest"
+  default     = "https://personal.connectapi.garmin.com"
 }
 
 variable "task_cpu" {

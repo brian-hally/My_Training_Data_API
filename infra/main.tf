@@ -381,7 +381,7 @@ resource "aws_ecs_task_definition" "app" {
       { name = "GARMIN_BASE_URL", value = var.garmin_base_url },
     ]
     secrets = [
-      { name = "GARMIN_ACCESS_TOKEN", valueFrom = aws_secretsmanager_secret.garmin_token.arn },
+      { name = "GARMIN_API_KEY", valueFrom = aws_secretsmanager_secret.garmin_token.arn },
       { name = "GARMIN_WEBHOOK_SECRET", valueFrom = aws_secretsmanager_secret.webhook_secret.arn },
     ]
     logConfiguration = {

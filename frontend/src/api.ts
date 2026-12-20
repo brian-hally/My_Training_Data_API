@@ -15,6 +15,14 @@ export const api = {
   dailies: (from: string, to: string) => get<Json[]>("/dailies", { from, to }),
   sleep: (from: string, to: string) => get<Json[]>("/sleep", { from, to }),
 
+  /** Pulls the range from Garmin into storage. Returns the number of items saved per type. */
+  async sync(from: string, to: string): Promise<Record<string, number>> {
+    const qs = new URLSearchParams({ from, to }).toString();
+    const res = await fetch(`/api/garmin/sync?${qs}`, { method: "POST", credentials: "same-origin" });
+    if (!res.ok) throw new Error(`sync failed: ${res.status}`);
+    return res.json() as Promise<Record<string, number>>;
+  },
+
   async ask(question: string, days: number): Promise<string> {
     const res = await fetch("/api/coach", {
       method: "POST",
