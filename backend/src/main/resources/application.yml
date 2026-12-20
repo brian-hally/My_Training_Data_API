@@ -1,0 +1,30 @@
+server:
+  port: ${PORT:8080}
+
+spring:
+  application:
+    name: training-data-api
+  jackson:
+    default-property-inclusion: non_null
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+app:
+  aws:
+    region: ${AWS_REGION:eu-west-1}
+    table-name: ${TABLE_NAME:training-data}
+  garmin:
+    base-url: ${GARMIN_BASE_URL:https://personal.connectapi.garmin.com}
+    api-key: ${GARMIN_API_KEY:}
+  bedrock:
+    # Use the model or inference-profile ID enabled in your Bedrock account for your region.
+    model-id: ${BEDROCK_MODEL_ID:eu.anthropic.claude-sonnet-4-6}
+    max-tokens: ${BEDROCK_MAX_TOKENS:1024}
