@@ -2,6 +2,7 @@ package com.example.trainingdata.garmin;
 
 import com.example.trainingdata.config.AppProperties;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
@@ -20,12 +21,14 @@ public class GarminClient {
     private static final String TOKEN_PATH = "/personalapitoken-service/personal-api/personal-api-key/token";
 
     private final RestClient rest;
+    private final ObjectMapper objectMapper;
     private final String apiKey;
     private String bearer;
     private Instant bearerExpiresAt = Instant.EPOCH;
 
-    public GarminClient(AppProperties props) {
+    public GarminClient(AppProperties props, ObjectMapper objectMapper) {
         this.rest = RestClient.builder().baseUrl(props.garmin().baseUrl()).build();
+        this.objectMapper = objectMapper;
         this.apiKey = props.garmin().apiKey();
     }
 
@@ -56,16 +59,26 @@ public class GarminClient {
             throw new IllegalStateException("GARMIN_API_KEY is not set");
         }
         if (bearer == null || Instant.now().isAfter(bearerExpiresAt)) {
-            JsonNode body = rest.post()
+            // Token endpoint returns text/plain, so read raw text. Accept either a bare token
+            // or a JSON object with an access_token field.
+            String raw = rest.post()
                     .uri(TOKEN_PATH)
                     .header(HttpHeaders.AUTHORIZATION, "ApiKey " + apiKey)
-                    .accept(MediaType.APPLICATION_JSON)
+                    .accept(MediaType.ALL)
                     .retrieve()
-                    .body(JsonNode.class);
-            // Field name isn't documented in the public FAQ; "access_token" is the OAuth2 convention.
-            String token = body == null ? null : body.path("access_token").asText(null);
+                    .body(String.class);
+            String token = null;
+            if (raw != null && raw.trim().startsWith("{")) {
+                try {
+                    token = objectMapper.readTree(raw).path("access_token").asText(null);
+                } catch (Exception ignored) {
+                    // fall through to the error below
+                }
+            } else if (raw != null) {
+                token = raw.trim();
+            }
             if (token == null || token.isBlank()) {
-                throw new IllegalStateException("Token response had no access_token field: " + body);
+                throw new IllegalStateException("Token response had no usable token: " + raw);
             }
             bearer = token;
             bearerExpiresAt = Instant.now().plusSeconds(23 * 3600);

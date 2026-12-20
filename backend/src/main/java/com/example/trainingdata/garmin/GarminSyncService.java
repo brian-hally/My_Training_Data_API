@@ -36,7 +36,10 @@ public class GarminSyncService {
 
     /** Stores each item of a JSON array. Key = TYPE#date#id, so re-syncing overwrites the same row. */
     private int store(String type, JsonNode body) {
-        JsonNode items = body == null ? null : body.isArray() ? body : null;
+        // Garmin wraps some lists as {"data":[...]} and returns others as a bare array.
+        JsonNode items = body == null ? null
+                : body.isArray() ? body
+                : body.path("data").isArray() ? body.get("data") : null;
         if (items == null) {
             throw new IllegalStateException(type + " response was not a JSON array: " + body);
         }
@@ -74,6 +77,9 @@ public class GarminSyncService {
         }
         if (item.hasNonNull("summaryId")) {
             return item.get("summaryId").asText();
+        }
+        if (item.hasNonNull("uuid")) {
+            return item.get("uuid").asText();
         }
         return type.equals("ACTIVITY") ? null : "day"; // one summary per day for daily/sleep
     }
