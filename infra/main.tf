@@ -131,15 +131,11 @@ resource "aws_dynamodb_table" "training" {
 }
 
 # ---------------------------------------------------------------------------
-# Secrets: values are set by you in the console or CLI (never in Terraform state).
+# Secrets: value is set by you in the console or CLI (never in Terraform state).
+# Holds the Garmin Personal API key, injected into the container as GARMIN_API_KEY.
 # ---------------------------------------------------------------------------
 resource "aws_secretsmanager_secret" "garmin_token" {
   name = "${local.name}/garmin-access-token"
-  tags = local.tags
-}
-
-resource "aws_secretsmanager_secret" "webhook_secret" {
-  name = "${local.name}/garmin-webhook-secret"
   tags = local.tags
 }
 
@@ -193,8 +189,7 @@ resource "aws_cognito_user_pool_client" "alb" {
 }
 
 # ---------------------------------------------------------------------------
-# Load balancer: HTTPS only. Everything requires Cognito login except the
-# Garmin webhook path, which is protected by its shared secret in the app.
+# Load balancer: HTTPS only. Every request requires a Cognito login.
 # ---------------------------------------------------------------------------
 resource "aws_lb" "main" {
   name               = "${local.name}-alb"
@@ -242,22 +237,6 @@ resource "aws_lb_listener" "https" {
   }
 }
 
-resource "aws_lb_listener_rule" "garmin_webhook" {
-  listener_arn = aws_lb_listener.https.arn
-  priority     = 10
-
-  action {
-    type             = "forward"
-    target_group_arn = aws_lb_target_group.app.arn
-  }
-
-  condition {
-    path_pattern {
-      values = ["/api/garmin/webhook*"]
-    }
-  }
-}
-
 # ---------------------------------------------------------------------------
 # Container registry and logs
 # ---------------------------------------------------------------------------
@@ -290,7 +269,7 @@ data "aws_iam_policy_document" "ecs_assume" {
   }
 }
 
-# Execution role: pulls the image, writes logs, reads the two secrets.
+# Execution role: pulls the image, writes logs, reads the Garmin secret.
 resource "aws_iam_role" "execution" {
   name               = "${local.name}-exec"
   assume_role_policy = data.aws_iam_policy_document.ecs_assume.json
@@ -310,7 +289,7 @@ resource "aws_iam_role_policy" "execution_secrets" {
     Statement = [{
       Effect   = "Allow"
       Action   = ["secretsmanager:GetSecretValue"]
-      Resource = [aws_secretsmanager_secret.garmin_token.arn, aws_secretsmanager_secret.webhook_secret.arn]
+      Resource = [aws_secretsmanager_secret.garmin_token.arn]
     }]
   })
 }
@@ -382,7 +361,6 @@ resource "aws_ecs_task_definition" "app" {
     ]
     secrets = [
       { name = "GARMIN_API_KEY", valueFrom = aws_secretsmanager_secret.garmin_token.arn },
-      { name = "GARMIN_WEBHOOK_SECRET", valueFrom = aws_secretsmanager_secret.webhook_secret.arn },
     ]
     logConfiguration = {
       logDriver = "awslogs"

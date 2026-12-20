@@ -13,11 +13,6 @@ output "ecr_repository_url" {
   value       = aws_ecr_repository.app.repository_url
 }
 
-output "garmin_webhook_url" {
-  description = "Register this URL with Garmin (append the token you stored in the webhook secret)."
-  value       = "https://${var.domain_name}/api/garmin/webhook?token=<GARMIN_WEBHOOK_SECRET>"
-}
-
 output "table_name" {
   value = aws_dynamodb_table.training.name
 }

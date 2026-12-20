@@ -43,14 +43,14 @@ The Vite proxy points at port 8080. The production build (`npm run build`) runs 
 ## Deploy
 
 1. **Bedrock access:** in the Bedrock console, fill in the Anthropic use-case form for your account, then enable the Claude model you want in your region. Until the form is submitted, Bedrock calls fail with "Model use case details have not been submitted." Set `bedrock_model_id` to the model or inference-profile ID you enabled.
-2. **Certificate and DNS:** request an ACM certificate in your region for your hostname and validate it. Point the hostname's CNAME at the ALB after the first apply.
+2. **Certificate and DNS:** request an ACM certificate in the same region as `aws_region` (default `eu-west-1`) for your hostname and validate it. Point the hostname's CNAME at the ALB after the first apply.
 3. **Terraform:**
    ```bash
    cd infra
    cat > terraform.tfvars <<'EOF'
    owner_email           = "you@example.com"
    domain_name           = "training.example.com"
-   certificate_arn       = "arn:aws:acm:us-east-1:123456789012:certificate/..."
+   certificate_arn       = "arn:aws:acm:eu-west-1:123456789012:certificate/..."   # same region as aws_region
    cognito_domain_prefix = "your-unique-prefix"
    EOF
    terraform init && terraform apply
@@ -72,7 +72,6 @@ The Vite proxy points at port 8080. The production build (`npm run build`) runs 
 - **Garmin endpoints and payload fields.** `GarminSyncService` and `GarminClient` assume the Personal API paths (`/usersummary-service`, `/sleep-service`, `/activitylist-service`, `/personalapitoken-service`) and the payload fields `calendarDate`, `activityId`, and `summaryId`. Confirm them against your Garmin program's documentation. Items without a usable date or ID are skipped, not stored.
 - **Activity cap.** Each sync fetches at most 100 activities for the range (`limit=100`). Sync shorter ranges if you have more than that.
 - **Bedrock model ID** in `backend/src/main/resources/application.yml` and `infra/variables.tf` must match a model you have enabled in the same region.
-- **Leftover webhook infrastructure.** The app no longer has a webhook endpoint, but Terraform still creates the `/api/garmin/webhook*` listener rule, the `garmin-webhook-secret` secret and its env var, and the `garmin_webhook_url` output. They do nothing. Remove them from `infra/` once you confirm you don't need push delivery.
 - **Cost guardrail:** `min_tasks = 1` keeps one task running around the clock. Set it to `0` to stop the app when idle. The ALB then returns 503 until you scale back up.
 
 ## Notes
