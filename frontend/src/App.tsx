@@ -1,8 +1,11 @@
 import { CSSProperties, useCallback, useEffect, useMemo, useState } from "react";
 import { api, Json } from "./api";
+import RunningPage from "./RunningPage";
 
-/** How far back the activity list, sync and coach look. */
+/** How far back the activity list and coach look. */
 const WINDOW_DAYS = 30;
+/** How far back a sync pulls from Garmin. Must cover the 8-week running page. */
+const SYNC_DAYS = 56;
 
 const isoDate = (d: Date) => d.toISOString().slice(0, 10);
 
@@ -46,11 +49,21 @@ export default function App() {
   const [loading, setLoading] = useState(false);
 
   const [syncing, setSyncing] = useState(false);
+  // Time of the last successful sync from this browser, kept between visits.
+  const [lastSync, setLastSync] = useState<string | null>(() => localStorage.getItem("lastSync"));
   const [syncResult, setSyncResult] = useState<string | null>(null);
 
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
+
+  // Hash routing: "#/running" shows the running page, anything else the dashboard.
+  const [route, setRoute] = useState(() => window.location.hash);
+  useEffect(() => {
+    const onHashChange = () => setRoute(window.location.hash);
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, []);
 
   const load = useCallback(async () => {
     const to = isoDate(new Date());
@@ -141,12 +154,15 @@ export default function App() {
     setSyncResult(null);
     setError(null);
     try {
-      const counts = await api.sync(isoDate(daysAgo(WINDOW_DAYS)), isoDate(new Date()));
+      const counts = await api.sync(isoDate(daysAgo(SYNC_DAYS)), isoDate(new Date()));
       setSyncResult(
         Object.entries(counts)
           .map(([type, n]) => `${type.toLowerCase()}: ${n}`)
           .join(", "),
       );
+      const now = new Date().toISOString();
+      localStorage.setItem("lastSync", now);
+      setLastSync(now);
       await load();
     } catch (e) {
       setError((e as Error).message);
@@ -167,20 +183,57 @@ export default function App() {
     }
   }
 
+  if (route === "#/running") return <RunningPage />;
+
   return (
     <main className="app">
-      <header className="header">
-        <h1>Training Data</h1>
-        <p>Your Garmin data, in one place</p>
+      <header className="hero">
+        <div className="hero-top">
+          <div>
+            <div className="eyebrow">Dashboard</div>
+            <h1>Training Data</h1>
+            <p>Your Garmin data, in one place</p>
+          </div>
+          <div className="hero-meta">
+            <div className="today">
+              {new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}
+            </div>
+            <div className="sync-meta">
+              {lastSync
+                ? `Last synced ${new Date(lastSync).toLocaleString("en-GB", {
+                    day: "numeric",
+                    month: "short",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })}`
+                : "Not synced yet in this browser"}
+            </div>
+          </div>
+        </div>
+        <nav className="menu" aria-label="Main">
+          <a href="#/" className={`pill${route === "#/running" ? "" : " active"}`} aria-current={route === "#/running" ? undefined : "page"}>
+            Dashboard
+          </a>
+          <a href="#/running" className={`pill${route === "#/running" ? " active" : ""}`}>
+            Running
+          </a>
+          <button
+            type="button"
+            className="pill sync-btn"
+            onClick={sync}
+            disabled={syncing || loading}
+          >
+            {syncing ? "Syncing from Garmin..." : "Sync from Garmin"}
+          </button>
+        </nav>
       </header>
 
-      <div className="toolbar">
-        <button onClick={sync} disabled={syncing || loading}>
-          {syncing ? "Syncing from Garmin..." : "Sync from Garmin"}
-        </button>
-        {loading && <span className="status">Loading...</span>}
-        {syncResult && <span className="status ok">Saved {syncResult}</span>}
-      </div>
+      {(loading || syncResult) && (
+        <div className="toolbar">
+          {loading && <span className="status">Loading...</span>}
+          {syncResult && <span className="status ok">Saved {syncResult}</span>}
+        </div>
+      )}
 
       {error && <div className="error">{error}</div>}
 
@@ -191,11 +244,21 @@ export default function App() {
           <div className="value">{metrics.restingHr !== null ? `${metrics.restingHr} bpm` : "—"}</div>
           <div className="sub">{metrics.restingDays} days with data</div>
         </div>
-        <div className="stat" style={{ "--accent": "var(--orange)" } as CSSProperties}>
+        <div
+          className="stat clickable"
+          style={{ "--accent": "var(--orange)" } as CSSProperties}
+          role="link"
+          tabIndex={0}
+          onClick={() => (window.location.hash = "#/running")}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") window.location.hash = "#/running";
+          }}
+        >
           <div className="icon">🏃</div>
           <div className="label">Running km, this week</div>
           <div className="value">{metrics.runKmWeek.toFixed(1)}</div>
           <div className="sub">since Monday {metrics.weekStart}</div>
+          <div className="more">View running details →</div>
         </div>
         <div className="stat" style={{ "--accent": "var(--violet)" } as CSSProperties}>
           <div className="icon">⏱️</div>
@@ -286,6 +349,22 @@ export default function App() {
           {activities.length === 0 && !loading && <div className="empty">No activities in the last 7 days.</div>}
         </div>
       </section>
+
+      <footer className="footer">
+        <div className="footer-brand">
+          <span className="footer-logo">📈</span> Training Data
+          <span className="footer-year">· {new Date().getFullYear()}</span>
+        </div>
+        <ul className="footer-facts">
+          <li>Garmin Connect data</li>
+          <li>Coach: Claude on Amazon Bedrock</li>
+          <li>Dashboard: last 7 days</li>
+          <li>Running: last 8 weeks</li>
+        </ul>
+        <button type="button" className="footer-top" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}>
+          Back to top ↑
+        </button>
+      </footer>
     </main>
   );
 }

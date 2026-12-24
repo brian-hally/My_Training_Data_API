@@ -26,9 +26,10 @@ public class CoachController {
 
     @PostMapping
     public Map<String, String> ask(@RequestBody Question body) {
-        int days = body.days() == null ? 30 : Math.min(Math.max(body.days(), 1), 365);
+        // Coach window is 7 days by default and capped at 7 to keep Bedrock input small.
+        int days = body.days() == null ? 7 : Math.min(Math.max(body.days(), 1), 7);
         LocalDate to = LocalDate.now();
-        LocalDate from = to.minusDays(days);
+        LocalDate from = to.minusDays(days - 1); // today plus the 6 days before = 7 calendar days
         return Map.of("answer", coach.answer(body.question(), from, to));
     }
 }
